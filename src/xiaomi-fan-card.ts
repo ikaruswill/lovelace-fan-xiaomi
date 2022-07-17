@@ -423,7 +423,7 @@ export class FanXiaomiCard extends LitElement {
       const state = this.hass.states[this.config.entity];
       const attrs = state.attributes;
 
-      if (["dmaker.fan.p15", "dmaker.fan.p18", "dmaker.fan.p33"].includes(attrs["model"])) {
+      if (["dmaker.fan.p15"].includes(attrs["model"])) {
         this.supportedAttributes.supportedAngles = [30, 60, 90, 120, 140];
         //this.supportedAttributes.led = true;
       }
@@ -1007,20 +1007,17 @@ export class FanXiaomiCard extends LitElement {
         0% {
           transform: perspective(10em) rotateY(0);
         }
-        20% {
+        25% {
           transform: perspective(10em) rotateY(40deg);
         }
-        40% {
+        50% {
           transform: perspective(10em) rotateY(0);
         }
-        60% {
+        75% {
           transform: perspective(10em) rotateY(-40deg);
         }
-        80% {
-          transform: perspective(10em) rotateY(0);
-        }
         to {
-          transform: perspective(10em) rotateY(40deg);
+          transform: perspective(10em) rotateY(0);
         }
       }
     `);
