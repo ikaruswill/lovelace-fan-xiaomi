@@ -37,7 +37,6 @@ type DeviceEntities = {
   ledNumber?: string;
   ledSelect?: string;
   ledSwitch?: string;
-  ledLight?: string;
   temperature?: string;
   humidity?: string;
   powerSupply?: string;
@@ -58,7 +57,6 @@ const entityFilters: { [name in keyof Required<DeviceEntities>]: { prefix: strin
   ledNumber: { prefix: "number.", suffix: "_led_brightness" },
   ledSelect: { prefix: "select.", suffix: "_led_brightness" },
   ledSwitch: { prefix: "switch.", suffix: "_led" },
-  ledLight: { prefix: "light.", suffix: "_indicator_light" },
   temperature: { prefix: "sensor.", suffix: "_temperature" },
   humidity: { prefix: "sensor.", suffix: "_humidity" },
   powerSupply: { prefix: "binary_sensor.", suffix: "_power_supply" },
@@ -316,12 +314,6 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private setLed(on: boolean) {
-    if (this.deviceEntities.ledLight) {
-      this.hass.callService("light", on ? "turn_on" : "turn_off", {
-        entity_id: this.deviceEntities.ledLight,
-      });
-      return;
-    }
     if (this.deviceEntities.ledNumber) {
       this.hass.callService("number", "set_value", {
         entity_id: this.deviceEntities.ledNumber,
@@ -350,9 +342,6 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private getLed() {
-    if (this.deviceEntities.ledLight) {
-      return this.hass.states[this.deviceEntities.ledLight].state === "on";
-    }
     if (this.deviceEntities.ledNumber) {
       return Number(this.hass.states[this.deviceEntities.ledNumber].state) > 0;
     } else if (this.deviceEntities.ledSelect) {
@@ -425,7 +414,6 @@ export class FanXiaomiCard extends LitElement {
   private checkFanAuxFeatures() {
     if (this.deviceEntities.angleSelect) this.supportedAttributes.angle = true;
     if (this.deviceEntities.timerAlt) this.supportedAttributes.timer = true;
-    if (this.deviceEntities.ledLight) this.supportedAttributes.led = true;
     if (this.deviceEntities.childLock || this.deviceEntities.physicalLock) this.supportedAttributes.childLock = true;
     if (this.deviceEntities.turnLeft || this.deviceEntities.rotationSelect) this.supportedAttributes.rotationAngle = true;
 
@@ -478,6 +466,7 @@ export class FanXiaomiCard extends LitElement {
       if (["dmaker.fan.p5", "dmaker.fan.p15", "dmaker.fan.p18", "dmaker.fan.p33"].includes(attrs["model"])) {
         if (!this.supportedAttributes.supportedAngles || this.supportedAttributes.supportedAngles.length === 0) {
           this.supportedAttributes.supportedAngles = [30, 60, 90, 120, 140];
+          //this.supportedAttributes.led = true;
         }
       }
 
