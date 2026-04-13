@@ -29,7 +29,10 @@ type SupportedAttributes = {
 
 type DeviceEntities = {
   angle?: string;
+  angleSelect?: string;
+  angleSelectAlt?: string;
   timer?: string;
+  timerAlt?: string;
   childLock?: string;
   ledNumber?: string;
   ledSelect?: string;
@@ -37,45 +40,31 @@ type DeviceEntities = {
   temperature?: string;
   humidity?: string;
   powerSupply?: string;
+  turnLeft?: string;
+  turnRight?: string;
+  rotationSelect?: string;
+  physicalLock?: string;
+  oscillatingSwitch?: string;
 };
 
 const entityFilters: { [name in keyof Required<DeviceEntities>]: { prefix: string; suffix: string } } = {
-  angle: {
-    prefix: "number.",
-    suffix: "_oscillation_angle",
-  },
-  childLock: {
-    prefix: "switch.",
-    suffix: "_child_lock",
-  },
-  timer: {
-    prefix: "number.",
-    suffix: "_delay_off_countdown",
-  },
-  ledNumber: {
-    prefix: "number.",
-    suffix: "_led_brightness",
-  },
-  ledSelect: {
-    prefix: "select.",
-    suffix: "_led_brightness",
-  },
-  ledSwitch: {
-    prefix: "switch.",
-    suffix: "_led",
-  },
-  temperature: {
-    prefix: "sensor.",
-    suffix: "_temperature",
-  },
-  humidity: {
-    prefix: "sensor.",
-    suffix: "_humidity",
-  },
-  powerSupply: {
-    prefix: "binary_sensor.",
-    suffix: "_power_supply",
-  },
+  angle: { prefix: "number.", suffix: "_oscillation_angle" },
+  angleSelect: { prefix: "select.", suffix: "_horizontal_angle" },
+  angleSelectAlt: { prefix: "select.", suffix: "_horizontal_swing_included_angle" },
+  childLock: { prefix: "switch.", suffix: "_child_lock" },
+  timer: { prefix: "number.", suffix: "_delay_off_countdown" },
+  timerAlt: { prefix: "number.", suffix: "_off_delay_time" },
+  ledNumber: { prefix: "number.", suffix: "_led_brightness" },
+  ledSelect: { prefix: "select.", suffix: "_led_brightness" },
+  ledSwitch: { prefix: "switch.", suffix: "_led" },
+  temperature: { prefix: "sensor.", suffix: "_temperature" },
+  humidity: { prefix: "sensor.", suffix: "_humidity" },
+  powerSupply: { prefix: "binary_sensor.", suffix: "_power_supply" },
+  turnLeft: { prefix: "button.", suffix: "_turn_left" },
+  turnRight: { prefix: "button.", suffix: "_turn_right" },
+  rotationSelect: { prefix: "select.", suffix: "_motor_control" },
+  physicalLock: { prefix: "switch.", suffix: "_physical_control_locked" },
+  oscillatingSwitch: { prefix: "switch.", suffix: "_horizontal_swing" },
 };
 
 function createFanBladeHtml(): HTMLTemplateResult[] {
@@ -169,10 +158,11 @@ export class FanXiaomiCard extends LitElement {
     return this.hass.states[this.config.entity].attributes["model"];
   }
 
-  private setChildLock(on) {
-    if (this.deviceEntities.childLock) {
+  private setChildLock(on: boolean) {
+    const childLockEntity = this.deviceEntities.physicalLock || this.deviceEntities.childLock;
+    if (childLockEntity) {
       this.hass.callService("switch", on ? "turn_on" : "turn_off", {
-        entity_id: this.deviceEntities.childLock,
+        entity_id: childLockEntity,
       });
     } else {
       this.hass.callService(this.config.platform, on ? "fan_set_child_lock_on" : "fan_set_child_lock_off");
@@ -180,16 +170,18 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private getChildLock() {
-    if (this.deviceEntities.childLock) {
-      return this.hass.states[this.deviceEntities.childLock].state === "on";
+    const childLockEntity = this.deviceEntities.physicalLock || this.deviceEntities.childLock;
+    if (childLockEntity) {
+      return this.hass.states[childLockEntity].state === "on";
     }
     return this.hass.states[this.config.entity].attributes["child_lock"];
   }
 
   private setTimer(value: number) {
-    if (this.deviceEntities.timer) {
+    const timerEntity = this.deviceEntities.timerAlt || this.deviceEntities.timer;
+    if (timerEntity) {
       this.hass.callService("number", "set_value", {
-        entity_id: this.deviceEntities.timer,
+        entity_id: timerEntity,
         value: value,
       });
     } else {
@@ -201,9 +193,10 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private getTimer(): number {
-    if (this.deviceEntities.timer) {
-      let minutesRemaining = Number(this.hass.states[this.deviceEntities.timer].state);
-      const max = this.hass.states[this.deviceEntities.timer].attributes["max"];
+    const timerEntity = this.deviceEntities.timerAlt || this.deviceEntities.timer;
+    if (timerEntity) {
+      let minutesRemaining = Number(this.hass.states[timerEntity].state);
+      const max = this.hass.states[timerEntity].attributes["max"];
       if (max && minutesRemaining > max) {
         // Work around a bug where state is reported in seconds despite the unit being minutes
         minutesRemaining = Math.ceil(minutesRemaining / 60.0);
@@ -213,28 +206,48 @@ export class FanXiaomiCard extends LitElement {
     return Number(this.hass.states[this.config.entity].attributes["delay_off_countdown"]);
   }
 
-  private setAngle(value) {
-    if (this.deviceEntities.angle) {
-      this.hass.callService("number", "set_value", {
-        entity_id: this.deviceEntities.angle,
-        value: value,
-      });
+  private setAngle(value: any) {
+    const angleEntity = this.deviceEntities.angleSelectAlt || this.deviceEntities.angleSelect || this.deviceEntities.angle;
+    if (angleEntity) {
+      if (angleEntity.startsWith("select.")) {
+        this.hass.callService("select", "select_option", {
+          entity_id: angleEntity,
+          option: String(value),
+        });
+      } else {
+        this.hass.callService("number", "set_value", {
+          entity_id: angleEntity,
+          value: Number(value),
+        });
+      }
     } else {
       this.hass.callService(this.config.platform, "fan_set_oscillation_angle", {
         entity_id: this.config.entity,
-        angle: value,
+        angle: Number(value),
       });
     }
   }
 
   private getAngle() {
-    if (this.deviceEntities.angle) {
-      return Number(this.hass.states[this.deviceEntities.angle].state);
+    const angleEntity = this.deviceEntities.angleSelectAlt || this.deviceEntities.angleSelect || this.deviceEntities.angle;
+    if (angleEntity) {
+      const state = this.hass.states[angleEntity].state;
+      if (state === "unknown" || state === "unavailable" || state === "None") {
+        return undefined;
+      }
+      const num = Number(state);
+      return isNaN(num) ? state : num;
     }
     return this.hass.states[this.config.entity].attributes["angle"];
   }
 
-  private setOscillation(on) {
+  private setOscillation(on: boolean) {
+    if (this.deviceEntities.oscillatingSwitch) {
+      this.hass.callService("switch", on ? "turn_on" : "turn_off", {
+        entity_id: this.deviceEntities.oscillatingSwitch,
+      });
+      return;
+    }
     this.hass.callService("fan", "oscillate", {
       entity_id: this.config.entity,
       oscillating: on,
@@ -242,6 +255,9 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private getOscillation() {
+    if (this.deviceEntities.oscillatingSwitch) {
+      return this.hass.states[this.deviceEntities.oscillatingSwitch].state === "on";
+    }
     return this.hass.states[this.config.entity].attributes["oscillating"];
   }
 
@@ -254,11 +270,20 @@ export class FanXiaomiCard extends LitElement {
     return Math.ceil((this.getSpeedPercentage() / 100) * speedCount);
   }
 
-  private setPresetMode(value) {
+  private setPresetMode(value: string) {
+    const attrs = this.hass.states[this.config.entity].attributes;
+    const presetModes = attrs["preset_modes"] || [];
+    const modeMapping: Record<string, string> = { "Nature": "Natural Wind", "Normal": "Straight Wind" };
+
+    let mappedValue = value;
+    if (modeMapping[value] && presetModes.includes(modeMapping[value])) {
+      mappedValue = modeMapping[value];
+    }
+
     if (this.config.platform === "default") {
       this.hass.callService("fan", "set_preset_mode", {
         entity_id: this.config.entity,
-        preset_mode: value,
+        preset_mode: mappedValue,
       });
     } else {
       if (value === "Nature") {
@@ -278,10 +303,14 @@ export class FanXiaomiCard extends LitElement {
    */
   private getPresetMode(): "nature" | "normal" | undefined {
     const attrs = this.hass.states[this.config.entity].attributes;
-    if (this.config.platform === "default") {
-      return attrs["preset_mode"]?.toLowerCase();
+    const mode = (this.config.platform === "default" ? attrs["preset_mode"] : attrs["mode"])?.toLowerCase();
+
+    if (mode) {
+      if (mode.includes("natural")) return "nature";
+      if (mode.includes("straight")) return "normal";
     }
-    return attrs["mode"]?.toLowerCase();
+
+    return mode as any;
   }
 
   private setLed(on: boolean) {
@@ -347,19 +376,26 @@ export class FanXiaomiCard extends LitElement {
   private async findDeviceEntities(): Promise<DeviceEntities> {
     const allEntities = await this.hass.callWS<{ entity_id: string; device_id: string }[]>({
       type: "config/entity_registry/list",
-    });
+    }).catch(() => []);
+
     const fanApiEntity = allEntities.find((e) => e.entity_id === this.config.entity);
-    if (!fanApiEntity) {
-      return {};
-    }
-    const deviceEntities = allEntities.filter((e) => e.device_id === fanApiEntity.device_id);
+    const deviceEntities = fanApiEntity ? allEntities.filter((e) => e.device_id === fanApiEntity.device_id) : [];
 
     const deviceEntityIds: DeviceEntities = {};
+    const fanIdPart = this.config.entity.split(".")[1]?.replace("_fan", "").replace(".fan", "");
+
     for (const entityName of Object.keys(entityFilters)) {
       const { prefix, suffix } = entityFilters[entityName];
-      deviceEntityIds[entityName] = deviceEntities.find(
+      let foundId = deviceEntities.find(
         (e) => e.entity_id.startsWith(prefix) && e.entity_id.endsWith(suffix)
       )?.entity_id;
+
+      if (!foundId && fanIdPart) {
+        foundId = Object.keys(this.hass.states).find(
+          (id) => id.startsWith(prefix) && id.includes(fanIdPart) && id.includes(suffix)
+        );
+      }
+      deviceEntityIds[entityName] = foundId;
     }
 
     return deviceEntityIds;
@@ -376,10 +412,22 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private checkFanAuxFeatures() {
-    if (this.deviceEntities.angle) {
+    if (this.deviceEntities.angleSelect) this.supportedAttributes.angle = true;
+    if (this.deviceEntities.timerAlt) this.supportedAttributes.timer = true;
+    if (this.deviceEntities.childLock || this.deviceEntities.physicalLock) this.supportedAttributes.childLock = true;
+    if (this.deviceEntities.turnLeft || this.deviceEntities.rotationSelect) this.supportedAttributes.rotationAngle = true;
+
+    const activeAngleSelect = this.deviceEntities.angleSelectAlt || this.deviceEntities.angleSelect;
+    if (activeAngleSelect) {
+      this.supportedAttributes.angle = true;
+      const attr = this.hass.states[activeAngleSelect].attributes;
+      if (attr.options && Array.isArray(attr.options)) {
+        this.supportedAttributes.supportedAngles = attr.options;
+      }
+    } else if (this.deviceEntities.angle) {
       this.supportedAttributes.angle = true;
       const attr = this.hass.states[this.deviceEntities.angle].attributes;
-      if (attr.min && attr.max && attr.step) {
+      if (attr.min !== undefined && attr.max !== undefined && attr.step) {
         const angles: number[] = [];
         for (let a = attr.min as number; a <= attr.max; a += attr.step) {
           angles.push(a);
@@ -416,8 +464,10 @@ export class FanXiaomiCard extends LitElement {
       const attrs = state.attributes;
 
       if (["dmaker.fan.p5", "dmaker.fan.p15", "dmaker.fan.p18", "dmaker.fan.p33"].includes(attrs["model"])) {
-        this.supportedAttributes.supportedAngles = [30, 60, 90, 120, 140];
-        //this.supportedAttributes.led = true;
+        if (!this.supportedAttributes.supportedAngles || this.supportedAttributes.supportedAngles.length === 0) {
+          this.supportedAttributes.supportedAngles = [30, 60, 90, 120, 140];
+          //this.supportedAttributes.led = true;
+        }
       }
 
       //temp solution for FA1 fan until proper fan support is added in the upstream
@@ -655,9 +705,26 @@ export class FanXiaomiCard extends LitElement {
     this.hass.callService("fan", "toggle", {
       entity_id: this.config.entity,
     });
+
+    // Force update the entity state after a 1 second delay to ensure UI reflects new speed/attributes
+    setTimeout(() => {
+      this.hass.callService("homeassistant", "update_entity", {
+        entity_id: this.config.entity,
+      });
+    }, 1000);
   }
 
   private rotateLeft(): void {
+    if (this.deviceEntities.turnLeft) {
+      this.hass.callService("button", "press", { entity_id: this.deviceEntities.turnLeft });
+      return;
+    } else if (this.deviceEntities.rotationSelect) {
+      const options = this.hass.states[this.deviceEntities.rotationSelect].attributes.options as string[];
+      const opt = options?.find((o) => o.toLowerCase().includes("left")) || options?.[0];
+      if (opt) this.hass.callService("select", "select_option", { entity_id: this.deviceEntities.rotationSelect, option: opt });
+      return;
+    }
+
     this.hass.callService("fan", "set_direction", {
       entity_id: this.config.entity,
       direction: this.config.platform === "default" ? "reverse" : "left",
@@ -665,6 +732,16 @@ export class FanXiaomiCard extends LitElement {
   }
 
   private rotateRight(): void {
+    if (this.deviceEntities.turnRight) {
+      this.hass.callService("button", "press", { entity_id: this.deviceEntities.turnRight });
+      return;
+    } else if (this.deviceEntities.rotationSelect) {
+      const options = this.hass.states[this.deviceEntities.rotationSelect].attributes.options as string[];
+      const opt = options?.find((o) => o.toLowerCase().includes("right")) || options?.[0];
+      if (opt) this.hass.callService("select", "select_option", { entity_id: this.deviceEntities.rotationSelect, option: opt });
+      return;
+    }
+
     this.hass.callService("fan", "set_direction", {
       entity_id: this.config.entity,
       direction: this.config.platform === "default" ? "forward" : "right",
@@ -714,7 +791,12 @@ export class FanXiaomiCard extends LitElement {
   private toggleOscillationAngle() {
     const oldAngle = this.getAngle();
     let newAngle;
-    const curAngleIndex = this.supportedAttributes.supportedAngles.indexOf(oldAngle);
+
+    if (!this.supportedAttributes.supportedAngles || this.supportedAttributes.supportedAngles.length === 0) {
+      return;
+    }
+
+    const curAngleIndex = this.supportedAttributes.supportedAngles.findIndex((a) => String(a) === String(oldAngle));
     if (curAngleIndex >= 0 && curAngleIndex < this.supportedAttributes.supportedAngles.length - 1) {
       newAngle = this.supportedAttributes.supportedAngles[curAngleIndex + 1];
     } else {
