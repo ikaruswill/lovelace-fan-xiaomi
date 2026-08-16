@@ -444,6 +444,16 @@ export class FanXiaomiCard extends LitElement {
         this.supportedAttributes.sleepMode = true;
       }
 
+      // The model-based overrides above rely on the entity exposing a "model" attribute, which
+      // Home Assistant's built-in xiaomi_miio integration never sets (only the community
+      // syssi/xiaomi_fan integration does) - so they're silently skipped for most users, and
+      // speedLevels falls back to the wrong default (4) for fans with fewer real speed steps.
+      // percentage_step is a standard fan attribute exposed regardless of integration/model, and
+      // directly reflects the device's real step count, so prefer it whenever present.
+      if (typeof attrs["percentage_step"] === "number" && attrs["percentage_step"] > 0) {
+        this.supportedAttributes.speedLevels = Math.round(100 / attrs["percentage_step"]);
+      }
+
       //trick to support of 'any' fan
       if (this.config.force_sleep_mode_support) {
         this.supportedAttributes.sleepMode = true;
